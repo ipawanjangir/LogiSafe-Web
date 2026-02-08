@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LogiSafe-NL | Global Tracking Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { background-color: #f4f7f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .navbar { background-color: #002f6c; } 
+        .card { border: none; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .status-badge { padding: 5px 15px; border-radius: 20px; font-size: 0.8rem; }
+        .gdpr-tag { color: #28a745; font-size: 0.85rem; font-weight: bold; }
+        .progress-bar { background-color: #002f6c; transition: width 0.8s ease-in-out; }
+        /* Map ki height set karna zaroori hai */
+        #map { height: 350px; width: 100%; border-radius: 10px; margin-top: 15px; border: 1px solid #ddd; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark p-3">
+    <div class="container">
+        <a class="navbar-brand" href="#"><strong>LogiSafe-NL</strong> <small class="ms-2" style="font-size: 0.7rem;">Secure Logistics Partner</small></a>
+        <span class="gdpr-tag">● GDPR Compliant Node</span>
+    </div>
+</nav>
+
+<div class="container mt-5">
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <h3>Shipment Tracking Dashboard</h3>
+            <p class="text-muted">Real-time visibility for Netherlands-India Freight Corridor.</p>
+        </div>
+        <div class="col-md-4 text-end">
+            <button class="btn btn-outline-primary">Download Audit Report</button>
+        </div>
+    </div>
+
+    <div class="card p-4 mb-4">
+        <div class="row g-3">
+            <div class="col-md-9">
+                <input type="text" id="trackingIdInput" class="form-control form-control-lg" placeholder="Enter Consignment Number" value="NL-IN-992837">
+            </div>
+            <div class="col-md-3">
+                <button class="btn btn-primary btn-lg w-100" style="background-color: #002f6c;" onclick="startTracking()">Track Now</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-8">
+            <div class="card p-4">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h5>ID: <span class="text-primary" id="display-id">#---</span></h5>
+                    <span class="status-badge bg-warning text-dark" id="display-status">AWAITING INPUT</span>
+                </div>
+                
+                <label class="small text-muted mb-2">Shipment Progress: <span id="progress-text">0%</span></label>
+                <div class="progress mb-4" style="height: 10px;">
+                    <div class="progress-bar" id="live-progress-bar" role="progressbar" style="width: 0%;"></div>
+                </div>
+
+                <div id="map"></div>
+
+                <ul class="list-group list-group-flush mt-4">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Current Location:</span> <strong id="display-location">---</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Destination:</span> <strong id="display-destination">---</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>ETA:</span> <strong id="display-eta">---</strong>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card p-3 mb-3 bg-light">
+                <h6>Security & Compliance</h6>
+                <hr>
+                <p class="small mb-1 text-success">✔ Data Encryption: AES-256</p>
+                <p class="small mb-1 text-success">✔ Access Control: Role-Based</p>
+                <p class="small mb-1 text-success">✔ Location: EU Servers (Frankfurt)</p>
+            </div>
+            
+            <div class="card p-3">
+                <h6>Audit Logs (GDPR)</h6>
+                <table class="table table-sm" style="font-size: 0.75rem;">
+                    <thead><tr><th>User</th><th>Action</th><th>Time</th></tr></thead>
+                    <tbody id="audit-logs">
+                        <tr><td>Admin_1</td><td>Viewed Tracking</td><td>Just Now</td></tr>
+                        <tr><td>API_Node</td><td>Auto-Sync</td><td>Active</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<footer class="text-center mt-5 mb-5 text-muted small">
+    &copy; 2026 LogiSafe-NL | Designed for High-Efficiency Logistics
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    let map = L.map('map').setView([20, 0], 2); // World View
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+    let marker;
+    let liveInterval;
+
+    async function fetchTrackingData() {
+        const id = document.getElementById('trackingIdInput').value;
+        try {
+            const response = await fetch(`http://localhost:8080/api/shipments/${id}`);
+            const data = await response.json();
+
+            if (data) {
+                // UI Updates
+                document.getElementById('display-id').innerText = "#" + data.id;
+                document.getElementById('display-status').innerText = data.status;
+                document.getElementById('display-location').innerText = data.location;
+                document.getElementById('display-destination').innerText = data.destination;
+                document.getElementById('display-eta').innerText = data.eta;
+                
+                // Progress Bar Update
+                document.getElementById('live-progress-bar').style.width = data.progress;
+                document.getElementById('progress-text').innerText = data.progress;
+
+                // Map Marker Update
+                if (marker) {
+                    marker.setLatLng([data.latitude, data.longitude]);
+                } else {
+                    marker = L.marker([data.latitude, data.longitude]).addTo(map);
+                    map.setView([data.latitude, data.longitude], 4);
+                }
+            }
+        } catch (error) {
+            console.error("Backend not running or ID not found");
+        }
+    }
+
+    function startTracking() {
+        // Purana interval clear karo agar koi chal raha ho
+        if(liveInterval) clearInterval(liveInterval);
+        
+        // Turant fetch karo aur har 5 sec mein repeat karo
+        fetchTrackingData();
+        liveInterval = setInterval(fetchTrackingData, 5000);
+        
+        alert("Live Tracking Started for " + document.getElementById('trackingIdInput').value);
+    }
+</script>
+
+</body>
+</html>
